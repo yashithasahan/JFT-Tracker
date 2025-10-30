@@ -10,65 +10,29 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from './ui/skeleton';
 import { Checkbox } from './ui/checkbox';
 import { Label } from './ui/label';
-import { BookOpenText, ClipboardList, Headphones, PenSquare, FileText, ShieldCheck } from 'lucide-react';
+import { BookOpenText, ClipboardList, Headphones, PenSquare, FileText, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import type { Task, TaskCategory, StudyDay } from '@/lib/types';
+import Link from 'next/link';
 
-const categoryIcons: Record<TaskCategory, React.ReactNode> = {
-    drill: <ClipboardList className="size-4 text-muted-foreground" />,
-    listening: <Headphones className="size-4 text-muted-foreground" />,
-    grammar: <BookOpenText className="size-4 text-muted-foreground" />,
-    reading: <FileText className="size-4 text-muted-foreground" />,
-    practice: <PenSquare className="size-4 text-muted-foreground" />,
-    review: <ShieldCheck className="size-4 text-muted-foreground" />,
-};
-
-const TaskItem = ({ task, isChecked, onToggle }: { task: Task; isChecked: boolean; onToggle: (id: string) => void }) => {
-    return (
-        <div className="flex items-center space-x-3 group py-2 transition-colors rounded-md">
-            {categoryIcons[task.category]}
-            <Checkbox
-                id={task.id}
-                checked={isChecked}
-                onCheckedChange={() => onToggle(task.id)}
-                aria-labelledby={`${task.id}-label`}
-                className="transition-transform duration-300 ease-out group-hover:scale-110"
-            />
-            <Label
-                id={`${task.id}-label`}
-                htmlFor={task.id}
-                className={`flex-1 text-sm ${isChecked ? 'text-muted-foreground line-through' : 'text-foreground'} cursor-pointer`}
-            >
-                {task.description}
-            </Label>
-        </div>
-    );
-};
-
-const DailyTaskCard = ({ day, isToday, isChecked, handleToggleTask }: { day: StudyDay; isToday: boolean; isChecked: (id: string) => boolean; handleToggleTask: (id: string) => void }) => {
+const DailyTaskCard = ({ day, isToday, isChecked }: { day: StudyDay; isToday: boolean; isChecked: (id: string) => boolean; }) => {
     const allTasksCompleted = day.tasks.every(task => isChecked(task.id));
 
     return (
-        <Card className={`transition-all duration-300 ${isToday ? 'border-primary shadow-lg shadow-primary/20' : ''} ${allTasksCompleted ? 'bg-muted/50' : ''}`}>
-            <CardHeader>
-                <div className="flex justify-between items-center">
-                    <CardTitle className="text-lg font-headline">{format(new Date(day.date.replace(/-/g, '/')), 'MMM d')}</CardTitle>
-                    {isToday && <Badge variant="default" className="bg-primary hover:bg-primary/90">Today</Badge>}
-                </div>
-                <CardDescription>{day.dayOfWeek}</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <div className="space-y-2">
-                    {day.tasks.map(task => (
-                        <TaskItem
-                            key={task.id}
-                            task={task}
-                            isChecked={isChecked(task.id)}
-                            onToggle={handleToggleTask}
-                        />
-                    ))}
-                </div>
-            </CardContent>
-        </Card>
+        <Link href={`/day/${day.date}`} className="block">
+            <Card className={`transition-all duration-300 hover:shadow-lg hover:border-primary ${isToday ? 'border-primary shadow-lg shadow-primary/20' : ''} ${allTasksCompleted ? 'bg-muted/50' : ''}`}>
+                <CardHeader>
+                    <div className="flex justify-between items-center">
+                        <CardTitle className="text-lg font-headline">{format(new Date(day.date.replace(/-/g, '/')), 'MMM d')}</CardTitle>
+                        {isToday && <Badge variant="default" className="bg-primary hover:bg-primary/90">Today</Badge>}
+                        {allTasksCompleted && <CheckCircle2 className="size-5 text-green-500" />}
+                    </div>
+                    <CardDescription>{day.dayOfWeek}</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <p className="text-sm text-muted-foreground">{day.tasks.length} tasks</p>
+                </CardContent>
+            </Card>
+        </Link>
     );
 };
 
@@ -136,7 +100,6 @@ export default function JFTBasicTracker() {
                                             day={day}
                                             isToday={day.date === today}
                                             isChecked={isChecked}
-                                            handleToggleTask={handleToggleTask}
                                         />
                                     ))}
                                 </div>
