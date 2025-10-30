@@ -42,6 +42,8 @@ export default function JFTBasicTracker() {
     const [currentWeek, setCurrentWeek] = useState<string | undefined>(undefined);
 
     useEffect(() => {
+        if (!isLoaded || studyPlan.length === 0) return;
+
         const todayDateStr = format(new Date(), 'yyyy-MM-dd');
         setToday(todayDateStr);
 
@@ -51,13 +53,13 @@ export default function JFTBasicTracker() {
             setCurrentWeek(`week-${weekIndex}`);
         } else {
              // If today is past the plan, open the last week. Before, open the first.
-            if(new Date() > new Date(studyPlan[studyPlan.length - 1].date)) {
+            if (new Date() > new Date(studyPlan[studyPlan.length - 1].date)) {
                 setCurrentWeek(`week-${weeks.length - 1}`);
             } else {
                 setCurrentWeek('week-0');
             }
         }
-    }, [studyPlan, weeks.length]);
+    }, [isLoaded, studyPlan, weeks.length]);
 
     const isChecked = (taskId: string) => checkedTasks.has(taskId);
 
