@@ -3,16 +3,24 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { format, parseISO } from 'date-fns';
-import { studyPlan } from '@/lib/study-plan';
 import type { StudyDay, Task, TaskCategory } from '@/lib/types';
 import { useStudyProgress } from '@/hooks/use-study-progress';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Bell, BookOpenText, ClipboardList, Headphones, PenSquare, FileText, ShieldCheck } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
+import { ArrowLeft, Bell, BookOpenText, ClipboardList, Headphones, PenSquare, FileText, ShieldCheck, PlusCircle, Trash2, Edit } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  DialogClose,
+} from "@/components/ui/dialog";
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const categoryIcons: Record<TaskCategory, React.ReactNode> = {
     drill: <ClipboardList className="size-5 text-muted-foreground" />,
@@ -22,8 +30,10 @@ const categoryIcons: Record<TaskCategory, React.ReactNode> = {
     practice: <PenSquare className="size-5 text-muted-foreground" />,
     review: <ShieldCheck className="size-5 text-muted-foreground" />,
 };
+const taskCategories: TaskCategory[] = ['drill', 'listening', 'grammar', 'reading', 'practice', 'review'];
 
-const TaskItem = ({ task, isChecked, onToggle }: { task: Task; isChecked: boolean; onToggle: (id: string) => void }) => {
+
+const TaskItem = ({ task, isChecked, onToggle, onEdit, onDelete }: { task: Task; isChecked: boolean; onToggle: (id: string) => void; onEdit: (task: Task) => void; onDelete: (id: string) => void; }) => {
     return (
         <div className="flex items-center space-x-4 group py-3 px-4 transition-colors rounded-lg hover:bg-muted/50">
             <div className="flex-shrink-0">{categoryIcons[task.category]}</div>
@@ -34,6 +44,14 @@ const TaskItem = ({ task, isChecked, onToggle }: { task: Task; isChecked: boolea
                 >
                     {task.description}
                 </Label>
+            </div>
+             <div className="flex items-center space-x-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                <Button variant="ghost" size="icon" className="size-8" onClick={() => onEdit(task)}>
+                    <Edit className="size-4" />
+                </Button>
+                <Button variant="ghost" size="icon" className="size-8" onClick={() => onDelete(task.id)}>
+                    <Trash2 className="size-4" />
+                </Button>
             </div>
             <Checkbox
                 id={task.id}
@@ -78,15 +96,77 @@ const ScheduleTimeline = () => {
     );
 }
 
+const TaskDialog = ({ isOpen, onOpenChange, onSave, task }: { isOpen: boolean; onOpenChange: (open: boolean) => void; onSave: (description: string, category: TaskCategory) => void; task: Task | null }) => {
+    const [description, setDescription] = useState('');
+    const [category, setCategory] = useState<TaskCategory>('practice');
+
+    useEffect(() => {
+        if (task) {
+            setDescription(task.description);
+            setCategory(task.category);
+        } else {
+            setDescription('');
+            setCategory('practice');
+        }
+    }, [task]);
+
+    const handleSave = () => {
+        if (description && category) {
+            onSave(description, category);
+            onOpenChange(false);
+        }
+    };
+    
+    return (
+        <Dialog open={isOpen} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{task ? 'Edit Task' : 'Add a new task'}</DialogTitle>
+                    <DialogDescription>
+                        {task ? 'Update the details for your task.' : 'Add a new task to your study plan for this day.'}
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                    <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="description" className="text-right">Description</Label>
+                        <Input id="description" value={description} onChange={(e) => setDescription(e.target.value)} className="col-span-3" />
+                    </div>
+                    <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="category" className="text-right">Category</Label>
+                        <Select value={category} onValueChange={(value: TaskCategory) => setCategory(value)}>
+                            <SelectTrigger className="col-span-3">
+                                <SelectValue placeholder="Select a category" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {taskCategories.map(cat => (
+                                    <SelectItem key={cat} value={cat}>{cat.charAt(0).toUpperCase() + cat.slice(1)}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                </div>
+                <DialogFooter>
+                    <DialogClose asChild>
+                        <Button type="button" variant="secondary">Cancel</Button>
+                    </DialogClose>
+                    <Button onClick={handleSave}>Save Task</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    )
+}
+
 
 export default function DayPage() {
     const params = useParams();
     const router = useRouter();
     const { date } = params;
-    const { checkedTasks, handleToggleTask, isLoaded } = useStudyProgress();
+    const { studyPlan, checkedTasks, handleToggleTask, isLoaded, addTask, updateTask, deleteTask } = useStudyProgress();
+    
     const [dayData, setDayData] = useState<StudyDay | null>(null);
     const [nextDayData, setNextDayData] = useState<StudyDay | null>(null);
-
+    const [isTaskDialogOpen, setIsTaskDialogOpen] = useState(false);
+    const [editingTask, setEditingTask] = useState<Task | null>(null);
     const [notificationPermission, setNotificationPermission] = useState('default');
 
     useEffect(() => {
@@ -110,6 +190,7 @@ export default function DayPage() {
     };
 
     useEffect(() => {
+        if (!isLoaded) return;
         const day = studyPlan.find(d => d.date === date);
         if (day) {
             setDayData(day);
@@ -122,7 +203,33 @@ export default function DayPage() {
         } else {
             // handle not found, maybe redirect
         }
-    }, [date]);
+    }, [date, isLoaded, studyPlan]);
+
+    const handleOpenAddTaskDialog = () => {
+        setEditingTask(null);
+        setIsTaskDialogOpen(true);
+    };
+
+    const handleOpenEditTaskDialog = (task: Task) => {
+        setEditingTask(task);
+        setIsTaskDialogOpen(true);
+    }
+    
+    const handleDeleteTask = (taskId: string) => {
+        if (dayData) {
+            deleteTask(dayData.date, taskId);
+        }
+    }
+
+    const handleSaveTask = (description: string, category: TaskCategory) => {
+        if (dayData) {
+            if (editingTask) {
+                updateTask(dayData.date, { ...editingTask, description, category });
+            } else {
+                addTask(dayData.date, description, category);
+            }
+        }
+    }
 
     if (!isLoaded || !dayData) {
         return (
@@ -141,7 +248,7 @@ export default function DayPage() {
                     <ArrowLeft className="mr-2 size-4" />
                     Back to Plan
                 </Button>
-                <div className="flex justify-between items-center">
+                <div className="flex justify-between items-start">
                      <div>
                         <h1 className="text-4xl font-bold font-headline text-primary">{format(parseISO(dayData.date), 'EEEE, MMMM d')}</h1>
                         <p className="text-muted-foreground mt-1">Day {dayData.dayNumber} of your study plan.</p>
@@ -160,13 +267,24 @@ export default function DayPage() {
                 <ScheduleTimeline />
                 
                 <Card>
-                    <CardHeader>
+                    <CardHeader className="flex flex-row items-center justify-between">
                         <CardTitle>Today's Tasks</CardTitle>
+                        <Button variant="outline" size="sm" onClick={handleOpenAddTaskDialog}>
+                            <PlusCircle className="mr-2 size-4"/>
+                            Add Task
+                        </Button>
                     </CardHeader>
                     <CardContent>
                         <div className="space-y-2">
                             {dayData.tasks.map(task => (
-                                <TaskItem key={task.id} task={task} isChecked={isChecked(task.id)} onToggle={handleToggleTask} />
+                                <TaskItem 
+                                    key={task.id} 
+                                    task={task} 
+                                    isChecked={isChecked(task.id)} 
+                                    onToggle={handleToggleTask}
+                                    onEdit={handleOpenEditTaskDialog}
+                                    onDelete={handleDeleteTask}
+                                />
                             ))}
                         </div>
                     </CardContent>
@@ -188,6 +306,13 @@ export default function DayPage() {
                     </Card>
                 )}
             </div>
+
+            <TaskDialog 
+                isOpen={isTaskDialogOpen}
+                onOpenChange={setIsTaskDialogOpen}
+                onSave={handleSaveTask}
+                task={editingTask}
+            />
 
         </div>
     );
